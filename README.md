@@ -8,7 +8,7 @@
 
 ```sh
 git clone --branch feat/bachess-unit-data https://github.com/hakka0/test_ai.git
-git clone https://github.com/hakka0/ch_gui.git
+git clone --branch feat/skill-rule-builder https://github.com/hakka0/ch_gui.git
 cd ch_gui
 npm ci
 npm start -- --game ../test_ai
