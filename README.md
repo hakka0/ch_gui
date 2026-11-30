@@ -4,9 +4,12 @@
 
 ## 실행
 
-편집기 저장소에서 실행합니다.
+게임과 편집기를 처음 받는 경우 같은 상위 폴더에서 실행합니다.
 
 ```sh
+git clone --branch feat/bachess-unit-data https://github.com/hakka0/test_ai.git
+git clone https://github.com/hakka0/ch_gui.git
+cd ch_gui
 npm ci
 npm start -- --game ../test_ai
 ```
