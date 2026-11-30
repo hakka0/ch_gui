@@ -1,0 +1,16 @@
+{
+  "name": "bachess-unit-editor",
+  "version": "1.0.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": ">=22"
+  },
+  "scripts": {
+    "start": "node server.mjs",
+    "check": "node --check server.mjs && node --check web/editor.js && node --check web/fields.js"
+  },
+  "dependencies": {
+    "express": "4.22.3"
+  }
+}

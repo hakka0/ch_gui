@@ -1,0 +1,82 @@
+<!doctype html>
+<html lang="ko">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>유닛 편집기 · 샬레 오토 배틀</title>
+  <link rel="stylesheet" href="./editor.css">
+  <script type="module" src="./editor.js"></script>
+</head>
+<body>
+  <main>
+    <header class="page-header">
+      <div>
+        <p class="app-name">샬레 오토 배틀</p>
+        <h1>유닛 편집기</h1>
+      </div>
+      <a class="button" href="/" target="_blank" rel="noopener">게임 열기 ↗</a>
+    </header>
+    <nav class="toolbar" aria-label="편집할 유닛">
+      <label>유닛 선택 <select id="unit-picker" disabled></select></label>
+      <button id="create" type="button" disabled>+ 새 유닛</button>
+    </nav>
+    <p id="status" class="status" role="status" aria-live="polite">유닛을 불러오는 중입니다.</p>
+
+    <form id="editor" hidden>
+      <div class="editor-layout">
+        <div class="details">
+          <section class="panel" aria-labelledby="identity-title">
+            <h2 id="identity-title">기본 정보</h2>
+            <div class="fields">
+              <label>유닛 이름<input name="name" required maxlength="40"></label>
+              <label>유닛 ID<input name="key" required maxlength="32" pattern="[a-z][a-z0-9_\-]{0,31}" spellcheck="false"></label>
+              <label>소속<select name="school"></select></label>
+              <label>역할<select name="role"></select></label>
+              <label>무기<select name="weapon"></select></label>
+              <label>코스트<select name="cost"></select></label>
+            </div>
+          </section>
+          <section class="panel" aria-labelledby="stats-title">
+            <h2 id="stats-title">기본 능력치 <small>1성 기준</small></h2>
+            <p class="hint">빈 칸에는 역할·무기·코스트로 계산한 기본값이 적용됩니다.</p>
+            <div id="stats" class="fields"></div>
+          </section>
+          <section class="panel" aria-labelledby="skill-title">
+            <h2 id="skill-title">스킬</h2>
+            <div class="fields">
+              <label>스킬 이름<input name="skill-name" required maxlength="40"></label>
+              <label>스킬 유형<select name="skill-type"></select></label>
+              <div id="mana" class="fields subfields"></div>
+              <div id="skill-params" class="fields subfields"></div>
+            </div>
+            <p id="skill-preview" class="skill-preview"></p>
+          </section>
+        </div>
+
+        <section class="panel artwork" aria-labelledby="art-title">
+          <h2 id="art-title">유닛 이미지</h2>
+          <div class="asset">
+            <div class="asset-preview portrait"><img id="portrait-preview" alt="초상화 미리보기"></div>
+            <label>초상화<input id="portrait" type="file" accept="image/png"></label>
+            <p class="hint">상점·대기석·상세 정보에 표시됩니다. PNG, 최대 1024×1024px.</p>
+          </div>
+          <div class="asset">
+            <div class="asset-preview sheet">
+              <img id="sheet-preview" alt="6방향 전장 이미지 미리보기" hidden>
+              <span id="sheet-empty">기본 일러스트 사용</span>
+            </div>
+            <label>전장 이미지<input id="sheet" type="file" accept="image/png"></label>
+            <p class="hint">768×512px PNG. 256px 정사각형 6칸으로 구성하며, 위는 앞모습, 아래는 뒷모습입니다. 각 행은 왼쪽·가운데·오른쪽 순서입니다.</p>
+          </div>
+          <p class="hint">이미지는 각각 최대 4MB입니다. 선택한 이미지만 교체됩니다.</p>
+        </section>
+      </div>
+      <footer class="actions">
+        <span id="dirty" aria-live="polite"></span>
+        <button id="revert" type="button">되돌리기</button>
+        <button type="submit" class="primary">유닛 저장</button>
+      </footer>
+    </form>
+  </main>
+</body>
+</html>

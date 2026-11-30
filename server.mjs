@@ -1,0 +1,195 @@
+import { createHash, randomUUID } from 'node:crypto';
+import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
+import { join, resolve, sep } from 'node:path';
+import { fileURLToPath, pathToFileURL } from 'node:url';
+import { parseArgs } from 'node:util';
+import express from 'express';
+import { defaultAppearance, manaFields, skillFields, statsFields } from './web/fields.js';
+
+const hash = (data) => createHash('sha256').update(data).digest('hex');
+const prefix = '// Saved by the local unit editor.\nexport default ';
+const port = Number(process.env.BACHESS_EDITOR_PORT ?? 3001);
+if (!Number.isInteger(port) || port < 1 || port > 65535) {
+  console.error('BACHESS_EDITOR_PORT는 1~65535 사이의 정수여야 합니다.');
+  process.exit(1);
+}
+const origin = `http://127.0.0.1:${port}`;
+
+function openGame() {
+  const { values } = parseArgs({ options: { game: { type: 'string' } } });
+  const requestedRoot = values.game === undefined
+    ? fileURLToPath(new URL('../test_ai/', import.meta.url)) : resolve(values.game);
+  try {
+    const gameRoot = realpathSync(requestedRoot);
+    const publicDir = realpathSync(join(gameRoot, 'bachess', 'public'));
+    if (!publicDir.startsWith(gameRoot + sep)) throw new Error('게임 공개 폴더가 저장소 밖에 있습니다.');
+    const index = join(publicDir, 'index.html');
+    const data = join(publicDir, 'js', 'data.js');
+    const edits = join(publicDir, 'js', 'unit-edits.js');
+    for (const file of [index, data, edits]) {
+      if (realpathSync(file) !== file) throw new Error('게임 파일의 경로가 올바르지 않습니다.');
+    }
+    return { gameRoot, publicDir, data, editsFile: pathToFileURL(edits) };
+  } catch (error) {
+    throw new Error(`유닛 데이터 연동이 적용된 게임 저장소를 --game으로 지정하세요. (${requestedRoot})`, { cause: error });
+  }
+}
+
+let game;
+let definitions;
+try {
+  game = openGame();
+  definitions = await import(pathToFileURL(game.data).href);
+  if (!Array.isArray(definitions.DEFAULT_UNITS) || typeof definitions.pcUnitsWith !== 'function') {
+    throw new Error('게임에 유닛 데이터 연동이 필요합니다.');
+  }
+  readEdits(game.editsFile);
+} catch (error) {
+  console.error(error.message);
+  process.exit(1);
+}
+
+const { DEFAULT_UNITS, pcUnitsWith, ENEMY_TYPES, ROLES, SCHOOLS, WEAPONS } = definitions;
+const defaults = new Set(DEFAULT_UNITS.map((unit) => unit.key));
+const { editsFile, publicDir } = game;
+const artPath = join(publicDir, 'units', 'custom');
+const artDir = pathToFileURL(artPath + sep);
+
+function readEdits(file = editsFile) {
+  const source = readFileSync(file, 'utf8').replace(/\r\n/g, '\n').trimEnd();
+  if (!source.startsWith(prefix) || !source.endsWith(';')) throw new Error('유닛 설정 파일 형식을 읽을 수 없습니다.');
+  return { edits: JSON.parse(source.slice(prefix.length, -1)), revision: hash(source) };
+}
+
+function catalog({ edits, revision }) {
+  return { revision, units: pcUnitsWith(edits) };
+}
+
+class InvalidInput extends Error {}
+
+function requireValue(condition, message) {
+  if (!condition) throw new InvalidInput(message);
+}
+
+function title(value, label) {
+  requireValue(typeof value === 'string' && value.trim().length > 0 && value.trim().length <= 40,
+    `${label}을(를) 1~40자로 입력하세요.`);
+  return value.trim();
+}
+
+function number(value, { label, min, max, step }) {
+  requireValue(Number.isFinite(value) && value >= min && value <= max && (step !== 1 || Number.isInteger(value)),
+    `${label} 값은 ${min}~${max}${step === 1 ? ' 사이의 정수여야' : ' 범위여야'} 합니다.`);
+  return value;
+}
+
+function option(value, options, label) {
+  requireValue(typeof value === 'string' && Object.hasOwn(options, value), `${label} 항목을 선택하세요.`);
+  return value;
+}
+
+function validateUnit(body) {
+  const key = body?.key;
+  requireValue(typeof key === 'string' && /^[a-z][a-z0-9_-]{0,31}$/.test(key), 'ID는 영문 소문자로 시작하고 영문 소문자, 숫자, 밑줄, 하이픈을 사용해 1~32자로 입력하세요.');
+  requireValue(!Object.hasOwn(Object.prototype, key) && !Object.hasOwn(ENEMY_TYPES, key), '게임에서 예약된 유닛 ID입니다.');
+  const unit = {
+    name: title(body.name, '유닛 이름'),
+    school: option(body.school, SCHOOLS, '소속'),
+    role: option(body.role, ROLES, '역할'),
+    weapon: option(body.weapon, WEAPONS, '무기'),
+    cost: number(body.cost, { label: '코스트', min: 1, max: 5, step: 1 }),
+    stats: {},
+  };
+  for (const [id, field] of Object.entries(statsFields)) {
+    if (body.stats?.[id] !== undefined) unit.stats[id] = number(body.stats[id], field);
+  }
+  const skill = body.skill;
+  const type = option(skill?.type, skillFields, '스킬 유형');
+  const mana = manaFields.map((field, i) => number(skill.mana?.[i], field));
+  requireValue(mana[0] <= mana[1], '시작 마나는 최대 마나 이하여야 합니다.');
+  unit.skill = { name: title(skill.name, '스킬 이름'), type, mana };
+  for (const [id, field] of Object.entries(skillFields[type])) {
+    unit.skill[id] = field.options ? option(skill[id], field.options, field.label) : number(skill[id], field);
+  }
+  return { key, unit };
+}
+
+function readImage(value, kind) {
+  if (value === undefined) return;
+  const label = kind === 'sheet' ? '전장 이미지' : '초상화';
+  requireValue(typeof value === 'string' && value.length <= 5_600_000 && /^[A-Za-z0-9+/]+={0,2}$/.test(value),
+    `${label} PNG 파일은 4MB 이하여야 합니다.`);
+  const bytes = Buffer.from(value, 'base64');
+  requireValue(bytes.length >= 45 && bytes.length <= 4 * 1024 * 1024
+    && bytes.subarray(0, 8).equals(Buffer.from('89504e470d0a1a0a', 'hex'))
+    && bytes.readUInt32BE(8) === 13 && bytes.toString('ascii', 12, 16) === 'IHDR'
+    && bytes.subarray(-12).equals(Buffer.from('0000000049454e44ae426082', 'hex')), `${label} PNG를 읽을 수 없습니다.`);
+  const width = bytes.readUInt32BE(16);
+  const height = bytes.readUInt32BE(20);
+  requireValue(kind === 'sheet' ? width === 768 && height === 512 : width > 0 && height > 0 && width <= 1024 && height <= 1024,
+    kind === 'sheet' ? '전장 이미지는 768×512px PNG여야 합니다.' : '초상화는 가로·세로 1024px 이하여야 합니다.');
+  return { bytes, file: `${kind}-${hash(bytes)}.png` };
+}
+
+function writeAtomically(target, value) {
+  const temporary = new URL(`.${randomUUID()}.tmp`, target);
+  try {
+    writeFileSync(temporary, value, { flag: 'wx' });
+    renameSync(temporary, target);
+  } finally {
+    rmSync(temporary, { force: true });
+  }
+}
+
+const app = express();
+app.disable('x-powered-by');
+app.use((req, res, next) => {
+  if (req.get('host') !== `127.0.0.1:${port}`) return res.sendStatus(403);
+  res.set('Cache-Control', 'no-store');
+  next();
+});
+app.get('/editor/api/units', (_req, res) => res.json(catalog(readEdits())));
+app.post('/editor/api/units', (req, res, next) => {
+  if (req.get('origin') !== origin || !req.is('application/json')) return res.sendStatus(403);
+  next();
+}, express.json({ limit: '11mb' }), (req, res) => {
+  const current = readEdits();
+  if (current.revision !== req.body?.revision) {
+    return res.status(409).json({ error: '다른 창에서 유닛 목록이 변경됐습니다. 새로고침한 뒤 다시 편집하세요.' });
+  }
+  const { key, unit } = validateUnit(req.body);
+  const exists = defaults.has(key) || Object.hasOwn(current.edits, key);
+  requireValue(req.body.create === !exists, exists ? '이미 사용 중인 ID입니다.' : '편집할 유닛을 찾을 수 없습니다.');
+  const patch = { ...(!defaults.has(key) && defaultAppearance), ...current.edits[key], ...unit };
+  const images = ['portrait', 'sheet'].map((kind) => [kind, readImage(req.body.images?.[kind], kind)]);
+  if (images.some(([, image]) => image)) {
+    const unitsDir = join(publicDir, 'units');
+    if (realpathSync(unitsDir) !== unitsDir) throw new Error('이미지 폴더가 게임 저장소 밖을 가리킵니다.');
+    mkdirSync(artDir, { recursive: true });
+    if (realpathSync(artDir) !== artPath) throw new Error('이미지 저장 경로가 올바르지 않습니다.');
+  }
+  for (const [kind, image] of images) {
+    if (!image) continue;
+    const target = new URL(image.file, artDir);
+    if (!existsSync(target)) writeAtomically(target, image.bytes);
+    patch[kind] = image.file;
+  }
+  current.edits[key] = patch;
+  writeAtomically(editsFile, `${prefix}${JSON.stringify(current.edits, null, 2)};\n`);
+  res.json(catalog(readEdits()));
+});
+
+app.use('/editor', express.static(fileURLToPath(new URL('./web/', import.meta.url))));
+app.use(express.static(publicDir));
+app.use((error, _req, res, _next) => {
+  if (error instanceof InvalidInput) return res.status(400).json({ error: error.message });
+  if (error.status === 413) return res.status(413).json({ error: '이미지 업로드 용량이 너무 큽니다.' });
+  if (error.status === 400) return res.status(400).json({ error: '저장 데이터를 읽을 수 없습니다.' });
+  console.error(error);
+  res.status(500).json({ error: '유닛 설정 파일을 처리하지 못했습니다. 터미널 로그를 확인하세요.' });
+});
+
+app.listen(port, '127.0.0.1', () => {
+  console.log(`유닛 편집기 · ${origin}/editor/`);
+  console.log(`게임 저장소 · ${game.gameRoot}`);
+});
