@@ -4,19 +4,19 @@
 
 ## 실행
 
-게임과 편집기를 처음 받는 경우 같은 상위 폴더에서 실행합니다.
+[Node.js 22 이상](https://nodejs.org/)을 설치합니다. 처음 받는 경우 게임과 편집기를 같은 상위 폴더에 내려받습니다. 각각 GitHub의 **Code → Download ZIP**으로 받을 수 있습니다.
 
-```sh
-git clone --branch feat/bachess-unit-data https://github.com/hakka0/test_ai.git
-git clone --branch feat/skill-rule-builder https://github.com/hakka0/ch_gui.git
-cd ch_gui
-npm ci
-npm start -- --game ../test_ai
-```
+- 게임은 [test_ai](https://github.com/hakka0/test_ai)의 기본 브랜치를 받습니다.
+- 편집기는 이 안내가 표시된 브랜치에서 받습니다.
 
-`--game`에는 `bachess/`가 들어 있는 게임 저장소의 루트 경로를 지정합니다. 폴더가 나란히 있고 게임 폴더 이름이 `test_ai`라면 `npm start`만 실행해도 됩니다. 게임 체크아웃에는 최신 유닛 데이터 및 스킬 규칙 연동이 포함되어 있어야 합니다. 기존 체크아웃을 사용하는 경우 게임 작업 브랜치를 먼저 갱신하세요. [게임 저장소](https://github.com/hakka0/test_ai/tree/feat/bachess-unit-data)
+- **Windows**에서는 압축을 푼 편집기 폴더의 **START-WINDOWS.cmd**를 더블클릭합니다.
+- **macOS·Linux**에서는 편집기 폴더에서 `node launch.mjs`를 실행합니다.
 
-터미널에 표시된 게임 경로를 확인하고 [유닛 편집기](http://127.0.0.1:3001/editor/)를 엽니다.
+필요한 npm 패키지를 처음에 설치하고, 서버가 시작되면 기본 브라우저로 편집기를 엽니다. 게임 폴더가 나란히 없으면 게임 저장소 경로를 한 번 입력합니다. 다음 실행부터는 선택한 경로를 사용합니다. Windows에서는 게임 폴더를 실행 창에 끌어 놓아 경로를 입력할 수 있습니다.
+
+다른 게임 체크아웃을 한 번 지정하려면 `node launch.mjs --game "게임 폴더 경로"`를 실행합니다. 게임 폴더는 `bachess/`를 포함하고 최신 유닛 데이터와 스킬 규칙 연동이 적용되어 있어야 합니다. 터미널에 연결된 게임 경로가 표시됩니다. 편집기를 종료할 때는 실행 창을 닫거나 `Ctrl+C`를 누릅니다.
+
+브라우저가 자동으로 열리지 않으면 [유닛 편집기](http://127.0.0.1:3001/editor/)를 직접 엽니다. 브라우저 없이 실행하려면 `node launch.mjs --no-open`을 사용합니다.
 
 ## 사용
 
