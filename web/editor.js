@@ -1,5 +1,5 @@
 import { baseStats, skillDesc, ENEMY_TYPES, ROLES, SCHOOLS, WEAPONS } from '../js/data.js';
-import { portraitURL } from '../js/sprites.js';
+import * as gameSprites from '../js/sprites.js';
 import { newRule } from '../js/rule-schema.js';
 import { createRuleBuilder } from './rule-builder.js';
 import { defaultAppearance, manaFields, skillFields, skillNames, statsFields } from './fields.js';
@@ -133,9 +133,17 @@ function showImages(unit) {
   previewURLs.clear();
   const portrait = $('#portrait-preview');
   const sheet = $('#sheet-preview');
-  portrait.src = portraitURL(unit, 128);
-  const source = unit.sheet ? `../units/custom/${unit.sheet}`
-    : unit.imageKey ? `../units/toon-pixel-test-20261117/${unit.imageKey}.png` : '';
+  portrait.src = gameSprites.portraitURL(unit, 128);
+  let source;
+  if (typeof gameSprites.unitSheetURL === 'function') {
+    source = gameSprites.unitSheetURL(unit)?.href;
+  } else if (unit.sheet) {
+    source = `../units/custom/${unit.sheet}`;
+  } else if (unit.expansionArt) {
+    source = `../units/bluearchive-expansion/sheets/${unit.expansionArt}.png`;
+  } else if (unit.imageKey) {
+    source = `../units/toon-pixel-test-20261117/${unit.imageKey}.png`;
+  }
   if (source) sheet.src = source;
   else sheet.removeAttribute('src');
   sheet.hidden = !source;
