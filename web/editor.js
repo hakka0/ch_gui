@@ -1,5 +1,7 @@
 import { baseStats, skillDesc, ENEMY_TYPES, ROLES, SCHOOLS, WEAPONS } from '../js/data.js';
 import { portraitURL } from '../js/sprites.js';
+import { newRule } from '../js/rule-schema.js';
+import { createRuleBuilder } from './rule-builder.js';
 import { defaultAppearance, manaFields, skillFields, skillNames, statsFields } from './fields.js';
 
 const $ = (selector) => document.querySelector(selector);
@@ -9,6 +11,10 @@ const create = $('#create');
 const reset = $('#revert');
 const input = (name) => form.elements.namedItem(name);
 const types = input('skill-type');
+const ruleBuilder = createRuleBuilder($('#rule-builder'), () => {
+  setDirty(true);
+  refreshDerivedValues();
+});
 const imageFields = ['portrait', 'sheet'];
 
 const newUnit = {
@@ -67,6 +73,16 @@ function renderPicker() {
 
 function drawSkillFields(type, values = {}) {
   skillType = type;
+  const params = $('#skill-params');
+  if (type === 'rules') {
+    ruleBuilder.reset(values.rules ?? [newRule()]);
+    const link = document.createElement('a');
+    link.href = '#rule-builder';
+    link.textContent = '발동 규칙과 이펙트 편집하기 ↓';
+    params.replaceChildren(link);
+    return;
+  }
+  ruleBuilder.reset();
   const labels = Object.entries(skillFields[type]).map(([key, field]) => {
     const label = fieldControl(`skill-${key}`, field);
     const control = label.lastElementChild;
@@ -74,10 +90,11 @@ function drawSkillFields(type, values = {}) {
     control.value = values[key] ?? field.initial;
     return label;
   });
-  $('#skill-params').replaceChildren(...labels);
+  params.replaceChildren(...labels);
 }
 
 function skillValues() {
+  if (skillType === 'rules') return { rules: ruleBuilder.value() };
   return Object.fromEntries(Object.entries(skillFields[skillType]).map(([key, field]) => {
     const control = input(`skill-${key}`);
     return [key, field.options ? control.value : control.valueAsNumber];
@@ -166,7 +183,7 @@ for (const [name, entries] of [['school', SCHOOLS], ['role', ROLES], ['weapon', 
   options(input(name), Object.entries(entries).map(([key, { name: label }]) => [key, label]));
 }
 options(input('cost'), [1, 2, 3, 4, 5].map((cost) => [cost, `${cost} 코스트`]));
-options(types, Object.entries(skillNames));
+options(types, Object.entries({ ...skillNames, rules: '규칙 조합형' }));
 $('#stats').append(...Object.entries(statsFields).map(([key, field]) => fieldControl(`stat-${key}`, field)));
 $('#mana').append(...manaFields.map((field, i) => fieldControl(`mana-${i}`, field)));
 for (const i of manaFields.keys()) input(`mana-${i}`).required = true;
@@ -193,14 +210,24 @@ reset.addEventListener('click', () => {
   setStatus('마지막으로 저장한 값으로 되돌렸습니다.');
 });
 
+form.addEventListener('invalid', (event) => {
+  for (let details = event.target.closest('details'); details; details = details.parentElement.closest('details')) {
+    details.open = true;
+  }
+}, true);
+
 form.addEventListener('input', (event) => {
+  if (event.target.closest('#rule-builder')) return;
   setDirty(true);
   if (event.target === input('key')) manualKey = true;
   if (event.target === input('name') && !selected && !manualKey) input('key').value = suggestedKey(event.target.value);
-  if (event.target === types) {
-    skillDrafts[skillType] = skillValues();
-    drawSkillFields(types.value, skillDrafts[types.value]);
-  }
+  refreshDerivedValues();
+});
+
+types.addEventListener('change', () => {
+  skillDrafts[skillType] = skillValues();
+  drawSkillFields(types.value, skillDrafts[types.value]);
+  setDirty(true);
   refreshDerivedValues();
 });
 

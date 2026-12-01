@@ -37,11 +37,18 @@ function openGame() {
 
 let game;
 let definitions;
+let validateSkillRules;
 try {
   game = openGame();
   definitions = await import(pathToFileURL(game.data).href);
   if (!Array.isArray(definitions.DEFAULT_UNITS) || typeof definitions.pcUnitsWith !== 'function') {
     throw new Error('게임에 유닛 데이터 연동이 필요합니다.');
+  }
+  try {
+    ({ validateSkillRules } = await import(pathToFileURL(join(game.publicDir, 'js', 'rule-schema.js')).href));
+    if (typeof validateSkillRules !== 'function') throw new Error('스킬 규칙 형식을 확인할 수 없습니다.');
+  } catch (error) {
+    throw new Error('게임 저장소를 스킬 규칙 연동이 포함된 feat/bachess-unit-data 버전으로 갱신하세요.', { cause: error });
   }
   readEdits(game.editsFile);
 } catch (error) {
@@ -104,12 +111,17 @@ function validateUnit(body) {
     if (body.stats?.[id] !== undefined) unit.stats[id] = number(body.stats[id], field);
   }
   const skill = body.skill;
-  const type = option(skill?.type, skillFields, '스킬 유형');
+  const type = skill?.type === 'rules' ? 'rules' : option(skill?.type, skillFields, '스킬 유형');
   const mana = manaFields.map((field, i) => number(skill.mana?.[i], field));
   requireValue(mana[0] <= mana[1], '시작 마나는 최대 마나 이하여야 합니다.');
   unit.skill = { name: title(skill.name, '스킬 이름'), type, mana };
-  for (const [id, field] of Object.entries(skillFields[type])) {
-    unit.skill[id] = field.options ? option(skill[id], field.options, field.label) : number(skill[id], field);
+  if (type === 'rules') {
+    try { unit.skill.rules = validateSkillRules(skill.rules, mana[1]); }
+    catch (error) { throw new InvalidInput(error.message); }
+  } else {
+    for (const [id, field] of Object.entries(skillFields[type])) {
+      unit.skill[id] = field.options ? option(skill[id], field.options, field.label) : number(skill[id], field);
+    }
   }
   return { key, unit };
 }
