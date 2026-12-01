@@ -1,9 +1,11 @@
+import { spawn } from 'node:child_process';
 import { createHash, randomUUID } from 'node:crypto';
 import { existsSync, mkdirSync, readFileSync, realpathSync, renameSync, rmSync, writeFileSync } from 'node:fs';
-import { join, resolve, sep } from 'node:path';
+import { join, sep } from 'node:path';
 import { fileURLToPath, pathToFileURL } from 'node:url';
 import { parseArgs } from 'node:util';
 import express from 'express';
+import { openGame } from './game-path.mjs';
 import { defaultAppearance, manaFields, skillFields, statsFields } from './web/fields.js';
 
 const hash = (data) => createHash('sha256').update(data).digest('hex');
@@ -15,31 +17,14 @@ if (!Number.isInteger(port) || port < 1 || port > 65535) {
 }
 const origin = `http://127.0.0.1:${port}`;
 
-function openGame() {
-  const { values } = parseArgs({ options: { game: { type: 'string' } } });
-  const requestedRoot = values.game === undefined
-    ? fileURLToPath(new URL('../test_ai/', import.meta.url)) : resolve(values.game);
-  try {
-    const gameRoot = realpathSync(requestedRoot);
-    const publicDir = realpathSync(join(gameRoot, 'bachess', 'public'));
-    if (!publicDir.startsWith(gameRoot + sep)) throw new Error('게임 공개 폴더가 저장소 밖에 있습니다.');
-    const index = join(publicDir, 'index.html');
-    const data = join(publicDir, 'js', 'data.js');
-    const edits = join(publicDir, 'js', 'unit-edits.js');
-    for (const file of [index, data, edits]) {
-      if (realpathSync(file) !== file) throw new Error('게임 파일의 경로가 올바르지 않습니다.');
-    }
-    return { gameRoot, publicDir, data, editsFile: pathToFileURL(edits) };
-  } catch (error) {
-    throw new Error(`유닛 데이터 연동이 적용된 게임 저장소를 --game으로 지정하세요. (${requestedRoot})`, { cause: error });
-  }
-}
-
 let game;
 let definitions;
 let validateSkillRules;
+let launchBrowser;
 try {
-  game = openGame();
+  const { values } = parseArgs({ options: { game: { type: 'string' }, open: { type: 'boolean' } } });
+  game = openGame(values.game);
+  launchBrowser = values.open;
   definitions = await import(pathToFileURL(game.data).href);
   if (!Array.isArray(definitions.DEFAULT_UNITS) || typeof definitions.pcUnitsWith !== 'function') {
     throw new Error('게임에 유닛 데이터 연동이 필요합니다.');
@@ -48,7 +33,7 @@ try {
     ({ validateSkillRules } = await import(pathToFileURL(join(game.publicDir, 'js', 'rule-schema.js')).href));
     if (typeof validateSkillRules !== 'function') throw new Error('스킬 규칙 형식을 확인할 수 없습니다.');
   } catch (error) {
-    throw new Error('게임 저장소를 스킬 규칙 연동이 포함된 feat/bachess-unit-data 버전으로 갱신하세요.', { cause: error });
+    throw new Error('게임 저장소를 스킬 규칙 연동이 포함된 최신 버전으로 갱신하세요.', { cause: error });
   }
   readEdits(game.editsFile);
 } catch (error) {
@@ -201,7 +186,25 @@ app.use((error, _req, res, _next) => {
   res.status(500).json({ error: '유닛 설정 파일을 처리하지 못했습니다. 터미널 로그를 확인하세요.' });
 });
 
+function openEditor(url) {
+  const windows = process.platform === 'win32';
+  const command = windows ? 'cmd.exe' : process.platform === 'darwin' ? 'open' : 'xdg-open';
+  const args = windows ? ['/d', '/c', `start "" ${url}`] : [url];
+  const browser = spawn(command, args, { stdio: 'ignore', windowsVerbatimArguments: windows, windowsHide: true });
+  const manual = () => console.log(`기본 브라우저를 열지 못했습니다. 주소를 직접 여세요. ${url}`);
+  browser.on('error', manual);
+  browser.on('exit', (code) => { if (code !== 0) manual(); });
+  browser.unref();
+}
+
+const editorUrl = `${origin}/editor/`;
 app.listen(port, '127.0.0.1', () => {
-  console.log(`유닛 편집기 · ${origin}/editor/`);
+  console.log(`유닛 편집기 · ${editorUrl}`);
   console.log(`게임 저장소 · ${game.gameRoot}`);
+  if (launchBrowser) openEditor(editorUrl);
+}).on('error', (error) => {
+  if (error.code === 'EADDRINUSE') {
+    console.error(`포트 ${port}가 이미 사용 중입니다. 이전 편집기 창을 닫고 다시 실행하세요.`);
+  } else console.error(`편집기를 시작할 수 없습니다. ${error.message}`);
+  process.exitCode = 1;
 });
