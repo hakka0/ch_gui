@@ -2,6 +2,7 @@ import { baseStats, skillDesc, ENEMY_TYPES, ROLES, SCHOOLS, WEAPONS } from '../j
 import * as gameSprites from '../js/sprites.js';
 import { newRule } from '../js/rule-schema.js';
 import { createRuleBuilder } from './rule-builder.js';
+import { createLoadoutEditor } from './loadout-editor.js';
 import { defaultAppearance, manaFields, skillFields, skillNames, statsFields } from './fields.js';
 
 const $ = (selector) => document.querySelector(selector);
@@ -9,6 +10,8 @@ const form = $('#editor');
 const picker = $('#unit-picker');
 const create = $('#create');
 const reset = $('#revert');
+const loadoutView = $('#loadout-view');
+const loadoutEditor = createLoadoutEditor(loadoutView);
 const input = (name) => form.elements.namedItem(name);
 const types = input('skill-type');
 const ruleBuilder = createRuleBuilder($('#rule-builder'), () => {
@@ -315,6 +318,23 @@ form.addEventListener('submit', async (event) => {
 
 window.addEventListener('beforeunload', (event) => {
   if (dirty) event.preventDefault();
+});
+
+let currentView = 'units';
+$('#editor-views').addEventListener('click', (event) => {
+  const control = event.target.closest('[data-view]');
+  if (!control || saving) return;
+  const next = control.dataset.view;
+  if (next === currentView || (currentView !== 'units' && !loadoutEditor.canLeave())) return;
+  currentView = next;
+  const unitsVisible = next === 'units';
+  $('#unit-view').hidden = !unitsVisible;
+  loadoutView.hidden = unitsVisible;
+  for (const page of $('#editor-views').querySelectorAll('button')) {
+    page.setAttribute('aria-pressed', String(page === control));
+  }
+  if (unitsVisible) loadoutEditor.close();
+  else void loadoutEditor.open(next);
 });
 
 try {
