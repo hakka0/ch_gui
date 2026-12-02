@@ -5,10 +5,12 @@
 ## GitHub Pages에서 편집
 
 1. [웹 편집기](https://hakka0.github.io/ch_gui/)를 엽니다. [세분화된 개인 액세스 토큰](https://github.com/settings/personal-access-tokens/new?name=ch_gui&target_name=hakka0&contents=write)을 만들 때 소유자를 `hakka0`로 지정하고, 저장소를 **Only select repositories → test_ai**로 제한한 뒤 **Contents → Read and write** 권한을 부여합니다.
-2. 토큰을 편집기에 입력하고 **연결**을 누릅니다. 토큰은 현재 탭의 메모리에서 GitHub API 호출에만 사용합니다. **연결 해제**를 누르거나 탭을 닫으면 세션이 끝납니다.
+2. 토큰을 입력하고 **연결**을 누릅니다. **브라우저에 토큰 저장**을 선택하면 브라우저 비밀번호 관리자에 저장할 수 있습니다. 다음에는 **저장한 토큰으로 연결**을 누르고 브라우저에서 편집기 항목을 선택합니다. 이 버튼을 지원하지 않는 브라우저에서는 비밀번호 관리자의 자동완성이나 직접 입력을 사용할 수 있습니다.
 3. 편집 후 **저장**을 누르면 `test_ai/main`에 커밋합니다. 설정과 새 PNG를 함께 저장합니다. **게임 반영 완료**가 표시되면 **게임 열기**에서 새 경기를 시작합니다. 게임 Pages 배포가 진행되는 동안 편집기에서 커밋 링크와 상태를 확인할 수 있습니다.
 
 편집기 배포는 이 저장소의 **Settings → Pages → Build and deployment → Source → GitHub Actions**를 선택한 뒤 [편집기 Pages 워크플로](https://github.com/hakka0/ch_gui/actions/workflows/pages.yml)를 실행합니다. 게임은 `test_ai`의 기존 Pages 배포를 사용합니다.
+
+**연결 해제**는 현재 탭의 연결을 종료합니다. 저장한 토큰을 지우려면 브라우저 비밀번호 관리자에서 `hakka0.github.io`의 `ch_gui · hakka0/test_ai` 항목을 삭제합니다.
 
 ## 로컬에서 실행
 

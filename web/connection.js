@@ -4,6 +4,7 @@ import { createCatalog } from './catalog.js';
 import { createGitHubEditor, gameURL } from './github-client.js';
 
 const online = document.documentElement.dataset.editorMode === 'pages';
+const editorCredentialId = 'ch_gui · hakka0/test_ai';
 let github;
 let deployment = 0;
 
@@ -19,31 +20,37 @@ export async function openEditor() {
   if (!online) return apiRequest('units');
   const session = document.querySelector('#github-session');
   const form = session.querySelector('form');
+  const tokenField = form.elements.namedItem('token');
+  const remember = form.elements.namedItem('remember-token');
+  const savedToken = document.querySelector('#use-saved-token');
+  const credentialManager = navigator.credentials;
+  const supportsPasswords = typeof window.PasswordCredential === 'function'
+    && typeof credentialManager?.store === 'function' && typeof credentialManager.get === 'function';
   const status = document.querySelector('#github-status');
   const controls = ['#editor-views', '#unit-view'].map((selector) => document.querySelector(selector));
   controls.forEach((control) => { control.hidden = true; });
   session.hidden = false;
+  document.querySelector('#saved-token-controls').hidden = !supportsPasswords;
+  form.elements.namedItem('username').value = editorCredentialId;
   document.querySelector('#game-link').href = gameURL;
   document.querySelector('#disconnect').addEventListener('click', () => location.reload());
 
   const { BONUS_FIELDS, ITEM_GLYPHS } = await import('../js/loadout.js');
   const catalog = createCatalog(definitions, validateSkillRules, { fields: BONUS_FIELDS, glyphs: ITEM_GLYPHS });
   return new Promise((resolve) => {
-    form.addEventListener('submit', async (event) => {
-      event.preventDefault();
-      const tokenField = form.elements.namedItem('token');
-      const token = tokenField.value.trim();
-      tokenField.value = '';
-      status.classList.remove('error');
-      if (!/^github_pat_[a-zA-Z0-9_]+$/.test(token)) {
-        status.textContent = 'GitHub의 세분화된 개인 액세스 토큰을 입력하세요.';
-        status.classList.add('error');
-        return;
-      }
+    async function connect(readToken, saveToken = false) {
+      if (form.inert) return;
       form.inert = true;
-      status.textContent = 'test_ai/main에 연결하는 중입니다.';
-      const client = createGitHubEditor(token, catalog);
+      status.classList.remove('error');
+      status.textContent = '';
       try {
+        const token = await readToken();
+        if (!/^github_pat_[a-zA-Z0-9_]+$/.test(token)) {
+          throw new Error('GitHub의 세분화된 개인 액세스 토큰을 입력하세요.');
+        }
+        tokenField.value = '';
+        status.textContent = 'test_ai/main에 연결하는 중입니다.';
+        const client = createGitHubEditor(token, catalog);
         const units = await client.request('units');
         github = client;
         form.remove();
@@ -52,12 +59,35 @@ export async function openEditor() {
         document.querySelector('#disconnect').hidden = false;
         controls.forEach((control) => { control.hidden = false; });
         resolve(units);
+        if (saveToken) {
+          try {
+            await credentialManager.store(new PasswordCredential({ id: editorCredentialId, password: token }));
+          } catch {
+            status.textContent = 'test_ai/main에 연결됨 · 브라우저에서 토큰을 저장하지 못했습니다.';
+          }
+        }
       } catch (error) {
         status.textContent = error.message;
         status.classList.add('error');
         form.inert = false;
         tokenField.focus();
       }
+    }
+
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      void connect(() => tokenField.value.trim(), supportsPasswords && remember.checked);
+    });
+    savedToken.addEventListener('click', () => {
+      void connect(async () => {
+        let credential;
+        try { credential = await credentialManager.get({ password: true, mediation: 'required' }); }
+        catch { throw new Error('브라우저에서 토큰을 불러오지 못했습니다. 직접 입력해 연결하세요.'); }
+        if (credential?.type !== 'password' || credential.id !== editorCredentialId) {
+          throw new Error('편집기에 저장한 토큰을 선택하거나 직접 입력하세요.');
+        }
+        return credential.password;
+      });
     });
   });
 }
