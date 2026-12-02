@@ -10,6 +10,7 @@ const form = $('#editor');
 const picker = $('#unit-picker');
 const create = $('#create');
 const reset = $('#revert');
+const deleteUnit = $('#delete-unit');
 const loadoutView = $('#loadout-view');
 const loadoutEditor = createLoadoutEditor(loadoutView);
 const input = (name) => form.elements.namedItem(name);
@@ -182,6 +183,7 @@ function showUnit(key) {
   drawSkillFields(unit.skill.type, values);
   refreshDerivedValues();
   showImages(unit);
+  deleteUnit.hidden = !key || !catalog.supportsDeletion;
   form.hidden = false;
   setDirty(false);
 }
@@ -285,14 +287,30 @@ async function loadCatalog(options) {
   return result;
 }
 
-form.addEventListener('submit', async (event) => {
-  event.preventDefault();
+async function changeCatalog(progress, success, action) {
   if (saving) return;
   saving = true;
   form.inert = true;
   picker.disabled = create.disabled = true;
-  setStatus('저장 중입니다.');
+  setStatus(progress);
   try {
+    showUnit(await action());
+    setStatus(success);
+    return true;
+  } catch (error) {
+    setStatus(error.message, true);
+    return false;
+  } finally {
+    saving = false;
+    form.inert = false;
+    picker.disabled = create.disabled = false;
+    $('#status').scrollIntoView({ block: 'nearest' });
+  }
+}
+
+form.addEventListener('submit', (event) => {
+  event.preventDefault();
+  void changeCatalog('저장 중입니다.', '저장했습니다. 게임을 새로고침한 뒤 새 경기를 시작하면 적용됩니다.', async () => {
     const key = input('key').value;
     const stats = Object.fromEntries(Object.keys(statsFields).flatMap((field) => {
       const control = input(`stat-${field}`);
@@ -304,16 +322,23 @@ form.addEventListener('submit', async (event) => {
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ ...identity(), key, stats, skill: readSkill(), images, create: !selected, revision: catalog.revision }),
     });
-    showUnit(key);
-    setStatus('저장했습니다. 게임을 새로고침한 뒤 새 경기를 시작하면 적용됩니다.');
-  } catch (error) {
-    setStatus(error.message, true);
-  } finally {
-    saving = false;
-    form.inert = false;
-    picker.disabled = create.disabled = false;
-    $('#status').scrollIntoView({ block: 'nearest' });
-  }
+    return key;
+  });
+});
+
+deleteUnit.addEventListener('click', () => {
+  const unit = catalog.units.find((entry) => entry.key === selected);
+  if (!unit || saving) return;
+  const pending = dirty ? '\n저장하지 않은 수정사항도 사라집니다.' : '';
+  if (!window.confirm(`‘${unit.name}’ 유닛을 삭제할까요?${pending}`)) return;
+  void changeCatalog('삭제 중입니다.', `‘${unit.name}’ 유닛을 삭제했습니다. 새 경기부터 적용됩니다.`, async () => {
+    catalog = await loadCatalog({
+      method: 'DELETE',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ key: unit.key, revision: catalog.revision }),
+    });
+    return catalog.units[0]?.key ?? null;
+  }).then((deleted) => { if (deleted) picker.focus(); });
 });
 
 window.addEventListener('beforeunload', (event) => {
@@ -339,7 +364,7 @@ $('#editor-views').addEventListener('click', (event) => {
 
 try {
   catalog = await loadCatalog();
-  showUnit(catalog.units[0].key);
+  showUnit(catalog.units[0]?.key ?? null);
   picker.disabled = create.disabled = false;
   setStatus(`유닛 ${catalog.units.length}종`);
 } catch (error) {

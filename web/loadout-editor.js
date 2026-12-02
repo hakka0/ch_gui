@@ -291,6 +291,11 @@ export function createLoadoutEditor(root) {
     const reset = button('되돌리기', () => { message('마지막 저장값으로 되돌렸습니다.'); render(); });
     const submit = button(`${label()} 저장`, null, 'submit');
     submit.classList.add('primary');
+    if (entry && catalog.supportsDeletion) {
+      const remove = button(`${label()} 삭제`, deleteEntry);
+      remove.classList.add('danger');
+      actions.append(remove);
+    }
     actions.append(dirtyLabel, reset, submit);
 
     function edited() {
@@ -303,29 +308,53 @@ export function createLoadoutEditor(root) {
     form.append(actions);
     form.addEventListener('input', edited);
     form.addEventListener('change', edited);
-    form.addEventListener('submit', async (event) => {
-      event.preventDefault();
+
+    async function changeCatalog(method, payload, progress, success) {
       if (saving) return;
       saving = true;
       form.inert = true;
       picker.disabled = create.disabled = true;
-      message('저장 중입니다.');
+      message(progress);
       try {
-        const value = { name: name.value, ...read() };
         catalog = await request({
-          method: 'POST',
+          method,
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ collection, create: !entry, key: key.value, value, revision: catalog.revision }),
+          body: JSON.stringify({ collection, revision: catalog.revision, ...payload }),
         });
-        selected = key.value;
-        message('저장했습니다. 게임을 새로고침하고 새 경기를 시작하면 적용됩니다.');
+        selected = method === 'DELETE' ? Object.keys(catalog[collection])[0] ?? '' : payload.key;
+        message(success);
         render();
+        if (method === 'DELETE') root.querySelector('.toolbar select').focus();
       } catch (error) {
         message(error.message, true);
       } finally {
         saving = false;
         form.inert = false;
         picker.disabled = create.disabled = false;
+      }
+    }
+
+    function deleteEntry() {
+      if (saving) return;
+      const dependents = collection === 'items'
+        ? Object.values(entries).filter((item) => item.parts?.includes(entry.key))
+        : [];
+      const related = dependents.length ? `\n이 재료를 사용하는 조합 장비도 삭제됩니다.\n${dependents.map((item) => item.name).join(', ')}` : '';
+      const pending = dirty ? '\n저장하지 않은 수정사항도 사라집니다.' : '';
+      if (!window.confirm(`‘${entry.name}’ ${label()}를 삭제할까요?${related}${pending}`)) return;
+      void changeCatalog('DELETE', { key: entry.key, cascade: dependents.length > 0 },
+        '삭제 중입니다.', `‘${entry.name}’ ${label()}를 삭제했습니다. 새 경기부터 적용됩니다.`);
+    }
+
+    form.addEventListener('submit', (event) => {
+      event.preventDefault();
+      if (saving) return;
+      try {
+        const value = { name: name.value, ...read() };
+        void changeCatalog('POST', { create: !entry, key: key.value, value },
+          '저장 중입니다.', '저장했습니다. 게임을 새로고침하고 새 경기를 시작하면 적용됩니다.');
+      } catch (error) {
+        message(error.message, true);
       }
     });
     dirty = false;
