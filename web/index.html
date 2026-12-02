@@ -3,7 +3,7 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <title>유닛 편집기 · 샬레 오토 배틀</title>
+  <title>게임 데이터 편집기 · 샬레 오토 배틀</title>
   <link rel="stylesheet" href="./editor.css">
   <script type="module" src="./editor.js"></script>
 </head>
@@ -12,10 +12,16 @@
     <header class="page-header">
       <div>
         <p class="app-name">샬레 오토 배틀</p>
-        <h1>유닛 편집기</h1>
+        <h1>게임 데이터 편집기</h1>
       </div>
       <a class="button" href="/" target="_blank" rel="noopener">게임 열기 ↗</a>
     </header>
+    <nav id="editor-views" aria-label="편집 메뉴">
+      <button type="button" data-view="units" aria-pressed="true">유닛</button>
+      <button type="button" data-view="items" aria-pressed="false">장비</button>
+      <button type="button" data-view="synergies" aria-pressed="false">시너지</button>
+    </nav>
+    <div id="unit-view">
     <nav class="toolbar" aria-label="편집할 유닛">
       <label>유닛 선택 <select id="unit-picker" disabled></select></label>
       <button id="create" type="button" disabled>+ 새 유닛</button>
@@ -73,11 +79,14 @@
       </div>
       <section id="rule-builder" class="panel rule-builder" aria-label="스킬 규칙 편집" hidden></section>
       <footer class="actions">
+        <button id="delete-unit" type="button" class="danger" hidden>유닛 삭제</button>
         <span id="dirty" aria-live="polite"></span>
         <button id="revert" type="button">되돌리기</button>
         <button type="submit" class="primary">유닛 저장</button>
       </footer>
     </form>
+    </div>
+    <div id="loadout-view" hidden></div>
   </main>
 </body>
 </html>

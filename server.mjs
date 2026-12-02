@@ -21,6 +21,7 @@ let game;
 let definitions;
 let validateSkillRules;
 let launchBrowser;
+let loadoutSettings;
 try {
   const { values } = parseArgs({ options: { game: { type: 'string' }, open: { type: 'boolean' } } });
   game = openGame(values.game);
@@ -36,6 +37,13 @@ try {
     throw new Error('게임 저장소를 스킬 규칙 연동이 포함된 최신 버전으로 갱신하세요.', { cause: error });
   }
   readEdits(game.editsFile);
+  if (typeof definitions.pcLoadoutWith === 'function') {
+    const path = join(game.publicDir, 'js', 'loadout-edits.js');
+    if (realpathSync(path) !== path) throw new Error('장비·시너지 설정 경로가 올바르지 않습니다.');
+    const { BONUS_FIELDS, ITEM_GLYPHS } = await import(pathToFileURL(join(game.publicDir, 'js', 'loadout.js')).href);
+    loadoutSettings = { file: pathToFileURL(path), fields: BONUS_FIELDS, glyphs: ITEM_GLYPHS };
+    readEdits(loadoutSettings.file);
+  }
 } catch (error) {
   console.error(error.message);
   process.exit(1);
@@ -43,18 +51,19 @@ try {
 
 const { DEFAULT_UNITS, pcUnitsWith, ENEMY_TYPES, ROLES, SCHOOLS, WEAPONS } = definitions;
 const defaults = new Set(DEFAULT_UNITS.map((unit) => unit.key));
+const supportsDeletion = definitions.PC_CATALOG_DELETION === true && Boolean(loadoutSettings);
 const { editsFile, publicDir } = game;
 const artPath = join(publicDir, 'units', 'custom');
 const artDir = pathToFileURL(artPath + sep);
 
 function readEdits(file = editsFile) {
   const source = readFileSync(file, 'utf8').replace(/\r\n/g, '\n').trimEnd();
-  if (!source.startsWith(prefix) || !source.endsWith(';')) throw new Error('유닛 설정 파일 형식을 읽을 수 없습니다.');
+  if (!source.startsWith(prefix) || !source.endsWith(';')) throw new Error('편집 설정 파일 형식을 읽을 수 없습니다.');
   return { edits: JSON.parse(source.slice(prefix.length, -1)), revision: hash(source) };
 }
 
 function catalog({ edits, revision }) {
-  return { revision, units: pcUnitsWith(edits) };
+  return { revision, units: pcUnitsWith(edits), supportsDeletion };
 }
 
 class InvalidInput extends Error {}
@@ -138,6 +147,29 @@ function writeAtomically(target, value) {
   }
 }
 
+function saveEdits(file, edits) {
+  writeAtomically(file, `${prefix}${JSON.stringify(edits, null, 2)};\n`);
+}
+
+function loadoutResponse(revision, loadout, units) {
+  return {
+    revision, supportsDeletion, items: loadout.items, synergies: loadout.synergies,
+    schools: SCHOOLS, roles: ROLES, fields: loadoutSettings.fields, glyphs: loadoutSettings.glyphs,
+    maxLevel: definitions.MAX_LEVEL,
+    units: units.map(({ key, name, school, role }) => ({ key, name, school, role })),
+  };
+}
+
+function saveableLoadout(collection, entry) {
+  if (collection === 'items') {
+    const { type, name, stats, parts, glyph, color } = entry;
+    return { type, name, stats, ...(parts ? { parts } : { glyph, color }) };
+  }
+  const { name, color, desc, kind, group, members, teamWide, tiers, effects } = entry;
+  return { name, color, desc, kind, group, members, teamWide,
+    tiers: tiers.map((count, index) => ({ count, stats: effects[index].stats })) };
+}
+
 const app = express();
 app.disable('x-powered-by');
 app.use((req, res, next) => {
@@ -145,19 +177,22 @@ app.use((req, res, next) => {
   res.set('Cache-Control', 'no-store');
   next();
 });
-app.get('/editor/api/units', (_req, res) => res.json(catalog(readEdits())));
-app.post('/editor/api/units', (req, res, next) => {
+
+function localJson(req, res, next) {
   if (req.get('origin') !== origin || !req.is('application/json')) return res.sendStatus(403);
   next();
-}, express.json({ limit: '11mb' }), (req, res) => {
+}
+
+app.get('/editor/api/units', (_req, res) => res.json(catalog(readEdits())));
+app.post('/editor/api/units', localJson, express.json({ limit: '11mb' }), (req, res) => {
   const current = readEdits();
   if (current.revision !== req.body?.revision) {
     return res.status(409).json({ error: '다른 창에서 유닛 목록이 변경됐습니다. 새로고침한 뒤 다시 편집하세요.' });
   }
   const { key, unit } = validateUnit(req.body);
-  const exists = defaults.has(key) || Object.hasOwn(current.edits, key);
+  const exists = catalog(current).units.some((entry) => entry.key === key);
   requireValue(req.body.create === !exists, exists ? '이미 사용 중인 ID입니다.' : '편집할 유닛을 찾을 수 없습니다.');
-  const patch = { ...(!defaults.has(key) && defaultAppearance), ...current.edits[key], ...unit };
+  const patch = { ...(!defaults.has(key) && defaultAppearance), ...(exists && current.edits[key]), ...unit };
   const images = ['portrait', 'sheet'].map((kind) => [kind, readImage(req.body.images?.[kind], kind)]);
   if (images.some(([, image]) => image)) {
     const unitsDir = join(publicDir, 'units');
@@ -172,8 +207,81 @@ app.post('/editor/api/units', (req, res, next) => {
     patch[kind] = image.file;
   }
   current.edits[key] = patch;
-  writeAtomically(editsFile, `${prefix}${JSON.stringify(current.edits, null, 2)};\n`);
+  if (current.edits.$deleted?.includes(key)) {
+    current.edits.$deleted = current.edits.$deleted.filter((id) => id !== key);
+    if (!current.edits.$deleted.length) delete current.edits.$deleted;
+  }
+  saveEdits(editsFile, current.edits);
   res.json(catalog(readEdits()));
+});
+
+app.delete('/editor/api/units', localJson, express.json({ limit: '4kb' }), (req, res) => {
+  if (!supportsDeletion) return res.status(404).json({ error: '삭제 기능이 적용된 게임 폴더를 연결하세요.' });
+  const current = readEdits();
+  const { key, revision } = req.body ?? {};
+  if (revision !== current.revision) {
+    return res.status(409).json({ error: '다른 창에서 유닛 목록이 변경됐습니다. 새로고침한 뒤 다시 편집하세요.' });
+  }
+  const { units } = catalog(current);
+  requireValue(units.some((unit) => unit.key === key), '삭제할 유닛을 찾을 수 없습니다.');
+  const { synergies } = definitions.pcLoadoutWith(readEdits(loadoutSettings.file).edits, units);
+  const references = Object.values(synergies).filter((entry) => entry.members?.includes(key));
+  requireValue(!references.length,
+    `${references.map((entry) => entry.name).join(', ')} 시너지에서 이 유닛을 먼저 제외하거나 해당 시너지를 삭제하세요.`);
+  (current.edits.$deleted ??= []).push(key);
+  saveEdits(editsFile, current.edits);
+  return res.json(catalog(readEdits()));
+});
+
+app.get('/editor/api/loadout', (_req, res) => {
+  if (!loadoutSettings) return res.status(404).json({ error: '장비·시너지 연동이 적용된 게임 폴더를 연결하세요.' });
+  const current = readEdits(loadoutSettings.file);
+  const units = catalog(readEdits()).units;
+  res.json(loadoutResponse(current.revision, definitions.pcLoadoutWith(current.edits, units), units));
+});
+app.post('/editor/api/loadout', localJson, express.json({ limit: '64kb' }), (req, res) => {
+  if (!loadoutSettings) return res.status(404).json({ error: '장비·시너지 연동이 적용된 게임 폴더를 연결하세요.' });
+  const current = readEdits(loadoutSettings.file);
+  const { collection, key, create, value, revision } = req.body ?? {};
+  if (revision !== current.revision) {
+    return res.status(409).json({ error: '다른 창에서 장비·시너지 설정이 바뀌었습니다. 새로고침한 뒤 다시 편집하세요.' });
+  }
+  requireValue(collection === 'items' || collection === 'synergies', '편집 항목을 선택하세요.');
+  requireValue(typeof key === 'string' && /^[a-z][a-z0-9_-]{0,31}$/.test(key)
+    && !Object.hasOwn(Object.prototype, key), 'ID는 영문 소문자로 시작하는 1~32자여야 합니다.');
+  const units = catalog(readEdits()).units;
+  const before = definitions.pcLoadoutWith(current.edits, units);
+  const exists = Object.hasOwn(before[collection], key);
+  requireValue(create === !exists, exists ? '이미 사용 중인 ID입니다.' : '편집할 항목이 없습니다.');
+  current.edits[collection][key] = value;
+  let next;
+  try { next = definitions.pcLoadoutWith(current.edits, units); }
+  catch (error) { throw new InvalidInput(error.message); }
+  current.edits[collection][key] = saveableLoadout(collection, next[collection][key]);
+  saveEdits(loadoutSettings.file, current.edits);
+  return res.json(loadoutResponse(readEdits(loadoutSettings.file).revision, next, units));
+});
+
+app.delete('/editor/api/loadout', localJson, express.json({ limit: '4kb' }), (req, res) => {
+  if (!supportsDeletion) return res.status(404).json({ error: '삭제 기능이 적용된 게임 폴더를 연결하세요.' });
+  const current = readEdits(loadoutSettings.file);
+  const { collection, key, revision, cascade } = req.body ?? {};
+  if (revision !== current.revision) {
+    return res.status(409).json({ error: '다른 창에서 장비·시너지 설정이 바뀌었습니다. 새로고침한 뒤 다시 편집하세요.' });
+  }
+  requireValue(collection === 'items' || collection === 'synergies', '삭제할 항목을 선택하세요.');
+  const units = catalog(readEdits()).units;
+  const previous = definitions.pcLoadoutWith(current.edits, units);
+  requireValue(typeof key === 'string' && Object.hasOwn(previous[collection], key), '삭제할 항목을 찾을 수 없습니다.');
+  const dependents = collection === 'items'
+    ? Object.values(previous.items).filter((entry) => entry.parts?.includes(key))
+    : [];
+  requireValue(!dependents.length || cascade === true, '이 장비가 필요한 조합 장비도 함께 삭제해야 합니다.');
+  current.edits[collection][key] = null;
+  for (const entry of dependents) current.edits.items[entry.key] = null;
+  const next = definitions.pcLoadoutWith(current.edits, units);
+  saveEdits(loadoutSettings.file, current.edits);
+  return res.json(loadoutResponse(readEdits(loadoutSettings.file).revision, next, units));
 });
 
 app.use('/editor', express.static(fileURLToPath(new URL('./web/', import.meta.url))));
@@ -183,7 +291,7 @@ app.use((error, _req, res, _next) => {
   if (error.status === 413) return res.status(413).json({ error: '이미지 업로드 용량이 너무 큽니다.' });
   if (error.status === 400) return res.status(400).json({ error: '저장 데이터를 읽을 수 없습니다.' });
   console.error(error);
-  res.status(500).json({ error: '유닛 설정 파일을 처리하지 못했습니다. 터미널 로그를 확인하세요.' });
+  res.status(500).json({ error: '편집 설정 파일을 처리하지 못했습니다. 터미널 로그를 확인하세요.' });
 });
 
 function openEditor(url) {

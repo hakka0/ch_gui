@@ -4,7 +4,7 @@ import {
   validateRuleVisual, validateSkillRule, validateSkillStep,
 } from '../js/rule-schema.js';
 import { drawRuleVisual, ruleVisualDuration } from '../js/rule-visuals.js';
-import { withinRuleArea } from '../js/rule-area.js';
+import * as ruleArea from '../js/rule-area.js';
 import { CH, CW } from '../js/data.js';
 
 const node = (tag, cls, label) => {
@@ -76,11 +76,14 @@ function previewStep(canvas, progressLabel, step) {
     { x: 1.2 * CW, y: 0.9 * CH, team: 'enemy' }, { x: 2 * CW, y: -0.6 * CH, team: 'enemy' },
     { x: -1.7 * CW, y: -1.1 * CH, team: 'ally' },
   ];
-  const center = step.target.anchor === 'self' ? samples[0] : step.target.anchor === 'lowestAlly' ? samples[4] : samples[1];
-  const area = { ...step.target, x: center.x, y: center.y, heading: 0, unit: center };
-  const span = Math.max(4, area.shape === 'line' || area.shape === 'cone' ? area.length : area.shape === 'circle' ? area.radius : 0);
+  const friendly = ['lowestAlly', 'lowestOtherAlly', 'strongestAlly'].includes(step.target.anchor);
+  const center = step.target.anchor === 'self' ? samples[0] : friendly ? samples[4] : samples[1];
+  const area = { ...step.target, x: center.x, y: center.y, heading: 0, unit: center, sourceX: samples[0].x, sourceY: samples[0].y };
+  const forward = area.shape === 'line' || area.shape === 'cone';
+  const radius = area.shape === 'cluster' ? area.radius * 2.28 : area.radius;
+  const span = Math.max(4, forward || area.shape === 'cross' ? area.length : radius);
   const scale = Math.min(0.6, (canvas.height / 2 - 11) / (span * Math.max(CW, CH)));
-  const offsetX = area.shape === 'line' || area.shape === 'cone' ? (canvas.width / 2 - 30) : canvas.width / 2;
+  const offsetX = forward ? (canvas.width / 2 - 30) : canvas.width / 2;
   const project = (x, y) => ({ x: offsetX + x * scale, y: canvas.height / 2 + y * scale });
   const end = step.delay + Math.max(0.4, ...step.impact.map((layer) => layer.duration));
   const startedAt = performance.now();
@@ -112,14 +115,18 @@ function previewStep(canvas, progressLabel, step) {
       const duration = ruleVisualDuration(layer, warning ? step.delay : undefined);
       if (since <= duration) drawRuleVisual(ctx, project, area, layer, since / duration, { warning, staticMotion: reducedMotion });
     }
-    const eligible = samples.filter((point) => {
+    const candidates = samples.filter((point) => {
       const { team } = step.target;
-      const matches = team === 'all' || team === point.team || (team === 'self' && point === samples[0]);
-      return matches && withinRuleArea(area, point);
+      return team === 'all' || team === point.team || (team === 'self' && point === samples[0])
+        || (team === 'otherAlly' && point.team === 'ally' && point !== samples[0]);
     });
-    eligible.sort((a, b) => Math.hypot((a.x - area.x) / CW, (a.y - area.y) / CH)
-      - Math.hypot((b.x - area.x) / CW, (b.y - area.y) / CH));
-    const selected = new Set(step.target.limit ? eligible.slice(0, step.target.limit) : eligible);
+    const limit = step.target.limit || samples.length;
+    const hits = area.shape === 'chain' && ruleArea.selectRuleChain
+      ? ruleArea.selectRuleChain(center, candidates, area.radius, limit)
+      : candidates.filter((point) => ruleArea.withinRuleArea(area, point))
+        .sort((a, b) => Math.hypot((a.x - area.x) / CW, (a.y - area.y) / CH)
+          - Math.hypot((b.x - area.x) / CW, (b.y - area.y) / CH)).slice(0, limit);
+    const selected = new Set(hits);
     for (const point of samples) {
       const { x, y } = project(point.x, point.y);
       ctx.fillStyle = point.team === 'enemy' ? '#ff7887' : '#65d4ff';
@@ -337,11 +344,12 @@ export function createRuleBuilder(root, changed) {
     });
     const visibility = {
       search: () => step.target.anchor !== 'self',
-      radius: () => step.target.shape === 'circle',
-      length: () => ['line', 'cone'].includes(step.target.shape),
-      width: () => step.target.shape === 'line',
+      radius: () => ['circle', 'cluster', 'chain'].includes(step.target.shape),
+      length: () => ['line', 'cone', 'cross'].includes(step.target.shape),
+      width: () => ['line', 'cross'].includes(step.target.shape),
       angle: () => step.target.shape === 'cone',
       limit: () => step.target.shape !== 'single',
+      count: () => step.target.shape === 'cluster',
     };
     function updateVisibility() {
       for (const [index, key] of Object.keys(TARGET_FIELDS).entries()) {
@@ -394,7 +402,10 @@ export function createRuleBuilder(root, changed) {
       changed();
     });
     function visibleFields() {
-      for (const [key, visible] of [['interval', rule.trigger === 'interval'], ['manaCost', rule.trigger !== 'manaFull']]) {
+      const toggles = [['interval', rule.trigger === 'interval'], ['manaCost', rule.trigger !== 'manaFull'],
+        ['fullManaCost', rule.trigger === 'manaFull']];
+      for (const [key, visible] of toggles) {
+        if (!Object.hasOwn(RULE_FIELDS, key)) continue;
         const wrapper = fields.children[Object.keys(RULE_FIELDS).indexOf(key)];
         wrapper.hidden = !visible;
         const control = wrapper.lastElementChild;
