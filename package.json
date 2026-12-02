@@ -8,7 +8,9 @@
   },
   "scripts": {
     "start": "node server.mjs",
-    "check": "node --check launch.mjs && node --check game-path.mjs && node --check server.mjs && node --check web/editor.js && node --check web/fields.js && node --check web/rule-builder.js && node --check web/loadout-editor.js"
+    "check": "node --check launch.mjs && node --check game-path.mjs && node --check server.mjs && node --check web/editor.js && node --check web/fields.js && node --check web/rule-builder.js && node --check web/loadout-editor.js && node --check build-pages.mjs && node --check web/catalog.js && node --check web/connection.js && node --check web/github-client.js",
+    "build:pages": "node build-pages.mjs",
+    "test": "node --test"
   },
   "dependencies": {
     "express": "4.22.3"

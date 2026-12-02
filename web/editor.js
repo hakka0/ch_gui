@@ -3,6 +3,7 @@ import * as gameSprites from '../js/sprites.js';
 import { newRule } from '../js/rule-schema.js';
 import { createRuleBuilder } from './rule-builder.js';
 import { createLoadoutEditor } from './loadout-editor.js';
+import { apiRequest, artworkURL, openEditor, savedMessage } from './connection.js';
 import { defaultAppearance, manaFields, skillFields, skillNames, statsFields } from './fields.js';
 
 const $ = (selector) => document.querySelector(selector);
@@ -50,7 +51,7 @@ function fieldControl(name, field) {
     control.type = 'number';
     control.min = field.min;
     control.max = field.max;
-    control.step = field.step;
+    control.step = field.step === 1 ? '1' : 'any';
   }
   label.append(control);
   return label;
@@ -137,7 +138,7 @@ function showImages(unit) {
   previewURLs.clear();
   const portrait = $('#portrait-preview');
   const sheet = $('#sheet-preview');
-  portrait.src = gameSprites.portraitURL(unit, 128);
+  portrait.src = artworkURL(gameSprites.portraitURL(unit, 128));
   let source;
   if (typeof gameSprites.unitSheetURL === 'function') {
     source = gameSprites.unitSheetURL(unit)?.href;
@@ -148,7 +149,7 @@ function showImages(unit) {
   } else if (unit.imageKey) {
     source = `../units/toon-pixel-test-20261117/${unit.imageKey}.png`;
   }
-  if (source) sheet.src = source;
+  if (source) sheet.src = artworkURL(source);
   else sheet.removeAttribute('src');
   sheet.hidden = !source;
   $('#sheet-empty').hidden = Boolean(source);
@@ -280,12 +281,7 @@ async function encodeImage(kind) {
   });
 }
 
-async function loadCatalog(options) {
-  const response = await fetch('./api/units', options);
-  const result = await response.json();
-  if (!response.ok) throw new Error(result.error ?? '유닛 목록을 처리하지 못했습니다.');
-  return result;
-}
+const loadCatalog = (options) => apiRequest('units', options);
 
 async function changeCatalog(progress, success, action) {
   if (saving) return;
@@ -310,7 +306,7 @@ async function changeCatalog(progress, success, action) {
 
 form.addEventListener('submit', (event) => {
   event.preventDefault();
-  void changeCatalog('저장 중입니다.', '저장했습니다. 게임을 새로고침한 뒤 새 경기를 시작하면 적용됩니다.', async () => {
+  void changeCatalog('저장 중입니다.', savedMessage('저장했습니다. 게임을 새로고침한 뒤 새 경기를 시작하면 적용됩니다.'), async () => {
     const key = input('key').value;
     const stats = Object.fromEntries(Object.keys(statsFields).flatMap((field) => {
       const control = input(`stat-${field}`);
@@ -331,7 +327,7 @@ deleteUnit.addEventListener('click', () => {
   if (!unit || saving) return;
   const pending = dirty ? '\n저장하지 않은 수정사항도 사라집니다.' : '';
   if (!window.confirm(`‘${unit.name}’ 유닛을 삭제할까요?${pending}`)) return;
-  void changeCatalog('삭제 중입니다.', `‘${unit.name}’ 유닛을 삭제했습니다. 새 경기부터 적용됩니다.`, async () => {
+  void changeCatalog('삭제 중입니다.', savedMessage(`‘${unit.name}’ 유닛을 삭제했습니다. 새 경기부터 적용됩니다.`), async () => {
     catalog = await loadCatalog({
       method: 'DELETE',
       headers: { 'Content-Type': 'application/json' },
@@ -363,7 +359,7 @@ $('#editor-views').addEventListener('click', (event) => {
 });
 
 try {
-  catalog = await loadCatalog();
+  catalog = await openEditor();
   showUnit(catalog.units[0]?.key ?? null);
   picker.disabled = create.disabled = false;
   setStatus(`유닛 ${catalog.units.length}종`);

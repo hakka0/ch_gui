@@ -1,2 +1,3 @@
 node_modules/
 .local-game-path.json
+dist-pages/

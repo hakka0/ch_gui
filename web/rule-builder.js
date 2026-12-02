@@ -42,9 +42,9 @@ function fieldControl(field, value, onChange) {
     control.type = 'number';
     control.min = field.min;
     control.max = field.max;
-    control.step = field.step;
+    control.step = field.step === 1 ? '1' : 'any';
   }
-  control.value = Number.isNaN(value) ? '' : value;
+  control.value = Number.isNaN(value) ? '' : value ?? (field.optional ? field.initial : '');
   control.addEventListener(field.options ? 'change' : 'input', () => {
     onChange(field.options || field.color ? control.value : control.valueAsNumber);
   });

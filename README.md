@@ -1,12 +1,20 @@
-# 샬레 오토 배틀 PC 유닛 편집기
+# 샬레 오토 배틀 PC 편집기
 
-샬레 오토 배틀의 유닛, 장비, 시너지를 추가·수정·삭제하는 로컬 GUI입니다. 편집기와 게임을 같은 PC의 서로 다른 폴더에 받습니다. Node.js 22 이상이 필요합니다.
+샬레 오토 배틀의 유닛, 장비, 시너지를 추가·수정·삭제하는 GUI입니다.
 
-## 실행
+## GitHub Pages에서 편집
+
+1. [웹 편집기](https://hakka0.github.io/ch_gui/)를 엽니다. [세분화된 개인 액세스 토큰](https://github.com/settings/personal-access-tokens/new?name=ch_gui&target_name=hakka0&contents=write)을 만들 때 소유자를 `hakka0`로 지정하고, 저장소를 **Only select repositories → test_ai**로 제한한 뒤 **Contents → Read and write** 권한을 부여합니다.
+2. 토큰을 편집기에 입력하고 **연결**을 누릅니다. 토큰은 현재 탭의 메모리에서 GitHub API 호출에만 사용합니다. **연결 해제**를 누르거나 탭을 닫으면 세션이 끝납니다.
+3. 편집 후 **저장**을 누르면 `test_ai/main`에 커밋합니다. 설정과 새 PNG를 함께 저장합니다. **게임 반영 완료**가 표시되면 **게임 열기**에서 새 경기를 시작합니다. 게임 Pages 배포가 진행되는 동안 편집기에서 커밋 링크와 상태를 확인할 수 있습니다.
+
+편집기 배포는 이 저장소의 **Settings → Pages → Build and deployment → Source → GitHub Actions**를 선택한 뒤 [편집기 Pages 워크플로](https://github.com/hakka0/ch_gui/actions/workflows/pages.yml)를 실행합니다. 게임은 `test_ai`의 기존 Pages 배포를 사용합니다.
+
+## 로컬에서 실행
 
 [Node.js 22 이상](https://nodejs.org/)을 설치합니다. 처음 받는 경우 게임과 편집기를 같은 상위 폴더에 내려받습니다. 각각 GitHub의 **Code → Download ZIP**으로 받을 수 있습니다.
 
-- 게임은 [장비·시너지 편집과 삭제 연동이 포함된 test_ai 브랜치](https://github.com/hakka0/test_ai/tree/feat/custom-loadout-data)에서 받습니다.
+- 게임은 [test_ai의 main 브랜치](https://github.com/hakka0/test_ai/tree/main)에서 받습니다.
 - 편집기는 이 안내가 표시된 브랜치에서 받습니다.
 
 - **Windows**에서는 압축을 푼 편집기 폴더의 **START-WINDOWS.cmd**를 더블클릭합니다.
@@ -14,7 +22,7 @@
 
 필요한 npm 패키지를 처음에 설치하고, 서버가 시작되면 기본 브라우저로 편집기를 엽니다. 게임 폴더가 나란히 없으면 게임 저장소 경로를 한 번 입력합니다. 다음 실행부터는 선택한 경로를 사용합니다. Windows에서는 게임 폴더를 실행 창에 끌어 놓아 경로를 입력할 수 있습니다.
 
-다른 게임 체크아웃을 한 번 지정하려면 `node launch.mjs --game "게임 폴더 경로"`를 실행합니다. 게임 폴더는 `bachess/`를 포함하고 최신 유닛 데이터와 스킬 규칙 연동이 적용되어 있어야 합니다. 터미널에 연결된 게임 경로가 표시됩니다. 편집기를 종료할 때는 실행 창을 닫거나 `Ctrl+C`를 누릅니다.
+로컬 편집기에는 Node.js 22 이상이 필요합니다. 다른 게임 체크아웃을 한 번 지정하려면 `node launch.mjs --game "게임 폴더 경로"`를 실행합니다. 게임 폴더는 `bachess/`를 포함하고 최신 유닛 데이터와 스킬 규칙 연동이 적용되어 있어야 합니다. 터미널에 연결된 게임 경로가 표시됩니다. 편집기를 종료할 때는 실행 창을 닫거나 `Ctrl+C`를 누릅니다.
 
 브라우저가 자동으로 열리지 않으면 [유닛 편집기](http://127.0.0.1:3001/editor/)를 직접 엽니다. 브라우저 없이 실행하려면 `node launch.mjs --no-open`을 사용합니다.
 
