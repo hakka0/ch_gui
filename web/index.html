@@ -22,9 +22,14 @@
         <p class="hint">test_ai에만 Contents 읽기·쓰기 권한을 부여한 GitHub 토큰을 사용하세요. 연결은 이 탭을 닫을 때 끝납니다.</p>
       </div>
       <form class="git-connect">
-        <label>GitHub 토큰<input name="token" type="password" required autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+        <input name="username" type="text" autocomplete="username" hidden>
+        <label>GitHub 토큰<input name="token" type="password" required autocomplete="current-password" autocapitalize="off" spellcheck="false"></label>
         <button type="submit" class="primary">연결</button>
         <a class="button" href="https://github.com/settings/personal-access-tokens/new?name=ch_gui&amp;target_name=hakka0&amp;contents=write" target="_blank" rel="noopener noreferrer">토큰 만들기 ↗</a>
+        <div id="saved-token-controls" class="git-remember" hidden>
+          <label><input name="remember-token" type="checkbox">브라우저에 토큰 저장</label>
+          <button id="use-saved-token" type="button">저장한 토큰으로 연결</button>
+        </div>
       </form>
       <div class="git-session-status">
         <p id="github-status" class="status" role="status"></p>
