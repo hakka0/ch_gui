@@ -14,8 +14,28 @@
         <p class="app-name">샬레 오토 배틀</p>
         <h1>게임 데이터 편집기</h1>
       </div>
-      <a class="button" href="/" target="_blank" rel="noopener">게임 열기 ↗</a>
+      <a id="game-link" class="button" href="/" target="_blank" rel="noopener">게임 열기 ↗</a>
     </header>
+    <section id="github-session" class="panel github-session" aria-label="GitHub 연결" hidden>
+      <div id="github-session-note">
+        <h2>GitHub 연결</h2>
+        <p class="hint">test_ai에만 Contents 읽기·쓰기 권한을 부여한 GitHub 토큰을 사용하세요. 연결은 이 탭을 닫을 때 끝납니다.</p>
+      </div>
+      <form class="git-connect">
+        <label>GitHub 토큰<input name="token" type="password" required autocomplete="off" autocapitalize="off" spellcheck="false"></label>
+        <button type="submit" class="primary">연결</button>
+        <a class="button" href="https://github.com/settings/personal-access-tokens/new?name=ch_gui&amp;target_name=hakka0&amp;contents=write" target="_blank" rel="noopener noreferrer">토큰 만들기 ↗</a>
+      </form>
+      <div class="git-session-status">
+        <p id="github-status" class="status" role="status"></p>
+        <button id="disconnect" type="button" hidden>연결 해제</button>
+      </div>
+    </section>
+    <aside id="deployment" class="panel git-deployment" aria-label="게임 배포" hidden>
+      <span id="deployment-status" role="status"></span>
+      <a id="commit-link" target="_blank" rel="noopener noreferrer"></a>
+      <a href="https://github.com/hakka0/test_ai/actions/workflows/pages.yml" target="_blank" rel="noopener noreferrer">배포 기록 ↗</a>
+    </aside>
     <nav id="editor-views" aria-label="편집 메뉴">
       <button type="button" data-view="units" aria-pressed="true">유닛</button>
       <button type="button" data-view="items" aria-pressed="false">장비</button>

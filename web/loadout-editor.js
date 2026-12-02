@@ -1,3 +1,5 @@
+import { apiRequest, savedMessage } from './connection.js';
+
 const itemKinds = { component: '기본 장비 (재료)', recipe: '조합 장비', reward: '완성 장비 (라운드 보상)' };
 const synergyKinds = { school: '학교', role: '역할', students: '학생 직접 선택' };
 
@@ -230,12 +232,7 @@ function synergyFields(catalog, entry, form, edited) {
   });
 }
 
-async function request(options) {
-  const response = await fetch('./api/loadout', options);
-  const data = await response.json();
-  if (!response.ok) throw new Error(data.error ?? '설정을 읽을 수 없습니다.');
-  return data;
-}
+const request = (options) => apiRequest('loadout', options);
 
 export function createLoadoutEditor(root) {
   let catalog;
@@ -343,7 +340,7 @@ export function createLoadoutEditor(root) {
       const pending = dirty ? '\n저장하지 않은 수정사항도 사라집니다.' : '';
       if (!window.confirm(`‘${entry.name}’ ${label()}를 삭제할까요?${related}${pending}`)) return;
       void changeCatalog('DELETE', { key: entry.key, cascade: dependents.length > 0 },
-        '삭제 중입니다.', `‘${entry.name}’ ${label()}를 삭제했습니다. 새 경기부터 적용됩니다.`);
+        '삭제 중입니다.', savedMessage(`‘${entry.name}’ ${label()}를 삭제했습니다. 새 경기부터 적용됩니다.`));
     }
 
     form.addEventListener('submit', (event) => {
@@ -352,7 +349,7 @@ export function createLoadoutEditor(root) {
       try {
         const value = { name: name.value, ...read() };
         void changeCatalog('POST', { create: !entry, key: key.value, value },
-          '저장 중입니다.', '저장했습니다. 게임을 새로고침하고 새 경기를 시작하면 적용됩니다.');
+          '저장 중입니다.', savedMessage('저장했습니다. 게임을 새로고침하고 새 경기를 시작하면 적용됩니다.'));
       } catch (error) {
         message(error.message, true);
       }
