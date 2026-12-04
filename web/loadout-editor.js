@@ -168,7 +168,6 @@ function synergyFields(catalog, entry, form, edited) {
   const students = selectStudents(catalog, entry?.members ?? [], edited);
   const applies = select([['members', '시너지 소속 유닛'], ['team', '아군 전체']], entry?.teamWide ? 'team' : 'members');
   const color = input('color', entry?.color ?? '#4a78be');
-  const desc = input('text', entry?.desc ?? '', { maxLength: 120 });
   const pool = node('p', '', 'hint subfields');
   function showKind() {
     schoolField.hidden = kind.value !== 'school';
@@ -183,11 +182,9 @@ function synergyFields(catalog, entry, form, edited) {
   }
   for (const control of [kind, schools, roles]) control.addEventListener('change', showKind);
   showKind();
-  const descField = field('설명', desc);
-  descField.classList.add('subfields');
   form.querySelector('.loadout-fields').append(
     field('집계 대상', kind), schoolField, roleField, pool, students.container,
-    field('효과 적용 대상', applies), field('색상', color), descField,
+    field('효과 적용 대상', applies), field('색상', color),
   );
   const tiers = [];
   const tierList = node('div', '', 'loadout-tiers');
@@ -226,7 +223,7 @@ function synergyFields(catalog, entry, form, edited) {
   form.append(node('h2', '발동 단계'), tierList, add);
 
   return () => ({
-    kind: kind.value, color: color.value, desc: desc.value, teamWide: applies.value === 'team',
+    kind: kind.value, color: color.value, teamWide: applies.value === 'team',
     ...(kind.value === 'students' ? { members: [...students.selected] } : { group: kind.value === 'school' ? schools.value : roles.value }),
     tiers: tiers.map(({ count, effects }) => ({ count: count.valueAsNumber, stats: effects.read() })),
   });
